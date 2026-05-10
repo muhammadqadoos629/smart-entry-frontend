@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import axios from "axios";
 
 function App() {
@@ -9,9 +9,7 @@ function App() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-
   const [student, setStudent] = useState(null);
-
   const [loginError, setLoginError] = useState("");
 
   // ===============================
@@ -19,23 +17,21 @@ function App() {
   // ===============================
 
   const [darkMode, setDarkMode] = useState(false);
-
   const [questions, setQuestions] = useState([]);
-
   const [answers, setAnswers] = useState({});
-
   const [result, setResult] = useState(null);
-
   const [loading, setLoading] = useState(false);
-
   const [error, setError] = useState("");
-
   const [timeLeft, setTimeLeft] = useState(300);
-
   const [submitted, setSubmitted] = useState(false);
 
   const test_id = 1;
 
+  // ===============================
+  // FIX: useRef for stable function reference
+  // ===============================
+
+  const submitTestRef = useRef();
 
   // ===============================
   // LOGIN FUNCTION
@@ -47,32 +43,23 @@ function App() {
 
     axios
       .post("http://localhost:5000/api/login", {
-
         email,
         password
-
       })
       .then((res) => {
 
         if (res.data.success) {
-
           setStudent(res.data.student);
-
         } else {
-
           setLoginError("Invalid Email or Password");
-
         }
 
       })
       .catch(() => {
-
         setLoginError("Invalid Email or Password");
-
       });
 
   };
-
 
   // ===============================
   // LOAD QUESTIONS AFTER LOGIN
@@ -87,25 +74,57 @@ function App() {
     axios
       .get("http://localhost:5000/api/questions")
       .then((res) => {
-
         setQuestions(res.data.data);
-
         setLoading(false);
-
       })
       .catch(() => {
-
         setError("Failed to load questions");
-
         setLoading(false);
-
       });
 
   }, [student]);
 
+  // ===============================
+  // SUBMIT TEST FUNCTION
+  // ===============================
+
+  const submitTest = () => {
+
+    if (!student || submitted) return;
+
+    setSubmitted(true);
+
+    axios
+      .post("http://localhost:5000/api/submit-test", {
+        student_id: student.id,
+        test_id,
+        answers
+      })
+      .then((res) => {
+
+        const data = res.data;
+
+        setResult({
+          total_questions: data.total_questions || 0,
+          correct_answers: data.correct_answers || 0,
+          score_percentage: data.score_percentage || 0
+        });
+
+      })
+      .catch(() => {
+
+        alert("Failed to submit test");
+        setSubmitted(false);
+
+      });
+
+  };
+
+  // assign function to ref (IMPORTANT FIX)
+  submitTestRef.current = submitTest;
 
   // ===============================
-  // TIMER (FIXED - STOPS AFTER SUBMIT)
+  // TIMER (FIXED FOR VERCEL BUILD)
   // ===============================
 
   useEffect(() => {
@@ -113,23 +132,17 @@ function App() {
     if (!student || submitted || result) return;
 
     if (timeLeft <= 0) {
-
-      submitTest();
-
+      submitTestRef.current();
       return;
-
     }
 
     const timer = setInterval(() => {
-
       setTimeLeft((prev) => prev - 1);
-
     }, 1000);
 
     return () => clearInterval(timer);
 
   }, [timeLeft, student, submitted, result]);
-
 
   // ===============================
   // FORMAT TIMER
@@ -138,13 +151,11 @@ function App() {
   const formatTime = () => {
 
     const minutes = Math.floor(timeLeft / 60);
-
     const seconds = timeLeft % 60;
 
     return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
 
   };
-
 
   // ===============================
   // ANSWERS
@@ -158,50 +169,6 @@ function App() {
     });
 
   };
-
-
-  // ===============================
-  // SUBMIT TEST (FIXED SAFE VERSION)
-  // ===============================
-
-  const submitTest = () => {
-
-    if (!student || submitted) return;
-
-    setSubmitted(true);
-
-    axios
-      .post("http://localhost:5000/api/submit-test", {
-
-        student_id: student.id,
-
-        test_id,
-
-        answers
-
-      })
-      .then((res) => {
-
-        const data = res.data;
-
-        // SAFE RESULT FIX
-        setResult({
-          total_questions: data.total_questions || 0,
-          correct_answers: data.correct_answers || 0,
-          score_percentage: data.score_percentage || 0
-        });
-
-      })
-      .catch(() => {
-
-        alert("Failed to submit test");
-
-        setSubmitted(false);
-
-      });
-
-  };
-
 
   // ===============================
   // LOGIN SCREEN
@@ -233,11 +200,9 @@ function App() {
             onChange={(e) => setPassword(e.target.value)}
           />
 
-          {
-            loginError && (
-              <p className="text-red-500 mb-4">{loginError}</p>
-            )
-          }
+          {loginError && (
+            <p className="text-red-500 mb-4">{loginError}</p>
+          )}
 
           <button
             onClick={handleLogin}
@@ -254,36 +219,29 @@ function App() {
 
   }
 
-
   // ===============================
   // LOADING
   // ===============================
 
   if (loading) {
-
     return (
       <div className="text-center mt-20 text-2xl">
         Loading Questions...
       </div>
     );
-
   }
-
 
   // ===============================
   // ERROR
   // ===============================
 
   if (error) {
-
     return (
       <div className="text-center mt-20 text-red-500 text-2xl">
         {error}
       </div>
     );
-
   }
-
 
   // ===============================
   // MAIN UI
@@ -320,7 +278,6 @@ function App() {
 
         </div>
 
-
         {/* TIMER */}
         <div className={
           timeLeft <= 60
@@ -330,53 +287,47 @@ function App() {
           Time Left: {formatTime()}
         </div>
 
-
         {/* QUESTIONS */}
-        {
-          questions.map((q, index) => (
+        {questions.map((q, index) => (
+          <div key={q.question_id}
+            className={
+              darkMode
+                ? "bg-gray-800 p-6 rounded-2xl shadow-md mb-6"
+                : "bg-white p-6 rounded-2xl shadow-md mb-6"
+            }>
 
-            <div key={q.question_id}
-              className={
-                darkMode
-                  ? "bg-gray-800 p-6 rounded-2xl shadow-md mb-6"
-                  : "bg-white p-6 rounded-2xl shadow-md mb-6"
-              }>
+            <h2 className="text-xl font-semibold mb-4">
+              Q{index + 1}. {q.question_text}
+            </h2>
 
-              <h2 className="text-xl font-semibold mb-4">
-                Q{index + 1}. {q.question_text}
-              </h2>
+            <div className="space-y-3">
 
-              <div className="space-y-3">
+              {["A", "B", "C", "D"].map((option) => (
 
-                {["A", "B", "C", "D"].map((option) => (
+                <label key={option}
+                  className={
+                    darkMode
+                      ? "block bg-gray-700 p-3 rounded-lg cursor-pointer hover:bg-gray-600"
+                      : "block bg-gray-50 p-3 rounded-lg cursor-pointer hover:bg-gray-200"
+                  }>
 
-                  <label key={option}
-                    className={
-                      darkMode
-                        ? "block bg-gray-700 p-3 rounded-lg cursor-pointer hover:bg-gray-600"
-                        : "block bg-gray-50 p-3 rounded-lg cursor-pointer hover:bg-gray-200"
-                    }>
+                  <input
+                    type="radio"
+                    name={q.question_id}
+                    className="mr-3"
+                    onChange={() => handleSelect(q.question_id, option)}
+                  />
 
-                    <input
-                      type="radio"
-                      name={q.question_id}
-                      className="mr-3"
-                      onChange={() => handleSelect(q.question_id, option)}
-                    />
+                  {q[`option_${option.toLowerCase()}`]}
 
-                    {q[`option_${option.toLowerCase()}`]}
+                </label>
 
-                  </label>
-
-                ))}
-
-              </div>
+              ))}
 
             </div>
 
-          ))
-        }
-
+          </div>
+        ))}
 
         {/* SUBMIT */}
         <div className="text-center mt-10">
@@ -391,57 +342,49 @@ function App() {
 
         </div>
 
-
         {/* RESULT */}
-        {
-          result && (
+        {result && (
+          <div className={
+            darkMode
+              ? "bg-gray-800 mt-10 p-8 rounded-2xl shadow-2xl text-center"
+              : "bg-white mt-10 p-8 rounded-2xl shadow-2xl text-center"
+          }>
 
-            <div className={
-              darkMode
-                ? "bg-gray-800 mt-10 p-8 rounded-2xl shadow-2xl text-center"
-                : "bg-white mt-10 p-8 rounded-2xl shadow-2xl text-center"
-            }>
+            <h2 className="text-4xl font-bold mb-8">
+              Test Completed 🎉
+            </h2>
 
-              <h2 className="text-4xl font-bold mb-8">
-                Test Completed 🎉
-              </h2>
+            <div className="grid grid-cols-3 gap-6">
 
-              <div className="grid grid-cols-3 gap-6">
+              <div className="bg-blue-500 text-white p-6 rounded-2xl">
+                <h3 className="text-2xl font-bold">
+                  {result.total_questions}
+                </h3>
+                <p>Total</p>
+              </div>
 
-                <div className="bg-blue-500 text-white p-6 rounded-2xl">
-                  <h3 className="text-2xl font-bold">
-                    {result.total_questions}
-                  </h3>
-                  <p>Total</p>
-                </div>
+              <div className="bg-green-500 text-white p-6 rounded-2xl">
+                <h3 className="text-2xl font-bold">
+                  {result.correct_answers}
+                </h3>
+                <p>Correct</p>
+              </div>
 
-                <div className="bg-green-500 text-white p-6 rounded-2xl">
-                  <h3 className="text-2xl font-bold">
-                    {result.correct_answers}
-                  </h3>
-                  <p>Correct</p>
-                </div>
-
-                <div className="bg-purple-500 text-white p-6 rounded-2xl">
-                  <h3 className="text-2xl font-bold">
-                    {result.score_percentage}%
-                  </h3>
-                  <p>Score</p>
-                </div>
-
+              <div className="bg-purple-500 text-white p-6 rounded-2xl">
+                <h3 className="text-2xl font-bold">
+                  {result.score_percentage}%
+                </h3>
+                <p>Score</p>
               </div>
 
             </div>
 
-          )
-        }
+          </div>
+        )}
 
       </div>
-
     </div>
-
   );
-
 }
 
 export default App;
